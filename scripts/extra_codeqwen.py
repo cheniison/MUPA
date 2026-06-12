@@ -1,0 +1,61 @@
+import os
+from llm.llm_handler import llm, codeqwen_local
+from llm.prompts import *
+from utils.utils import *
+from evaluate.code_runner import stage4_code_test_cpp, problem_set
+from tqdm import tqdm
+import json
+import logging
+
+logging.basicConfig(filename="tmpfiles/codeqwen_extra.log", level=logging.INFO, filemode="a", format = '%(asctime)s - %(name)s - %(levelname)s - %(funcName)s - %(message)s')
+
+def run_extra_test(model:llm, problem_id):
+
+    logging.info(f"now run extra test on problem_id={problem_id}")
+    
+    problem = problem_set.iloc[problem_id]['description']
+    tags = problem_set.iloc[problem_id]['tags']
+    time_limit_second = problem_set.iloc[problem_id]['time_limit_second']
+    problem_description = extract_description(problem)
+    example_input = problem_set.iloc[problem_id]['example_input']
+    example_output = problem_set.iloc[problem_id]['example_output']
+    official_explanation = problem_set.iloc[problem_id]['official_explanation']
+    official_solution = problem_set.iloc[problem_id]['official_solution']
+
+    # stage 4 (cpp_with_explanation)
+    stage1_available = (type(official_explanation) == str)
+    
+    code_results_cpp_with_explanation = []
+    if stage1_available:
+        for i in range(2):
+            model_code = model.run_stage4_code_cpp_with_explanation(problem, example_input, example_output, official_explanation, info=f"[explanation_{i}]")
+            code_result = stage4_code_test_cpp(problem_id, model_code, time_limit_second*2, prefix="codeqwen")
+            code_results_cpp_with_explanation.append(code_result)
+
+    # stage 4 (cpp with tags)
+    code_results_cpp_with_tags = []
+    for i in range(2):
+        model_code = model.run_stage4_code_cpp_with_tags(problem, tags, info=f"[tags_{i}]")
+        code_result = stage4_code_test_cpp(problem_id, model_code, time_limit_second*2, prefix="codeqwen")
+        code_results_cpp_with_tags.append(code_result)
+
+    # stage 4 (cpp with solution)
+    code_results_cpp_with_solution = []
+    for i in range(2):
+        model_code = model.run_stage4_code_cpp_with_solution(problem, official_solution, info=f"[solution_{i}]")
+        code_result = stage4_code_test_cpp(problem_id, model_code, time_limit_second*2, prefix="codeqwen")
+        code_results_cpp_with_solution.append(code_result)
+    
+
+    return {
+            "stage4_code_result_cpp_with_explanation": code_results_cpp_with_explanation,
+            "stage4_code_result_cpp_with_tags": code_results_cpp_with_tags,
+            "stage4_code_result_cpp_with_solution": code_results_cpp_with_solution
+            }
+
+model_codeqwen = codeqwen_local()
+
+for pid in tqdm(range(58, len(problem_set))):
+    result = run_extra_test(model_codeqwen, pid)
+    with open(f'./results/codeqwen_extra/{pid}.json', 'w') as f:
+        json.dump(result, f, ensure_ascii=True, indent=4)
