@@ -1,0 +1,10 @@
+openai
+google-generativeai
+langchain-community
+transformers
+torch
+vllm
+dashscope
+pandas
+ipykernel
+ipywidgets
